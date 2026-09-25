@@ -1,0 +1,6 @@
+name: hermes-wakatime
+version: "0.1.0"
+description: "WakaTime activity tracking for Hermes Agent edits using the official wakatime-cli."
+author: Yuri
+provides_hooks:
+  - post_tool_call

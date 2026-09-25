@@ -1,0 +1,89 @@
+# hermes-wakatime
+
+WakaTime activity tracking for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
+
+The plugin observes successful `patch` and `write_file` tool calls and sends a
+write heartbeat to the **official `wakatime-cli`** in the background.
+
+## Design
+
+- Uses Hermes' documented `post_tool_call` observer hook.
+- Tracks only successful `patch` and `write_file` calls.
+- Defaults to WakaTime category `ai coding`.
+- Tracks files inside Git repositories by default.
+- Sends the file path to `wakatime-cli`; it does **not** send file contents,
+  prompts, model responses, tool results, or conversation history.
+- Does not download binaries or handle/store your WakaTime API key.
+- Fails open: WakaTime failures never block Hermes or file edits.
+- Uses a bounded background queue so network latency does not block the agent.
+
+## Requirements
+
+1. Hermes Agent with native plugin hooks.
+2. The official [wakatime-cli](https://github.com/wakatime/wakatime-cli).
+3. WakaTime configured normally through `~/.wakatime.cfg` (or your standard
+   `WAKATIME_HOME` setup).
+
+The plugin looks for `wakatime-cli` on `PATH`, then common `~/.wakatime/`
+locations. You can override the executable path:
+
+```bash
+export HERMES_WAKATIME_CLI="$HOME/.wakatime/wakatime-cli"
+```
+
+## Install from Git
+
+Once this repository is published:
+
+```bash
+hermes plugins install OWNER/hermes-wakatime --enable
+```
+
+For local development, validate without installing:
+
+```bash
+hermes plugins validate .
+hermes plugins doctor . --ci
+hermes plugins compat .
+python -m unittest discover -s tests -v
+```
+
+## Configuration
+
+All options are optional:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HERMES_WAKATIME_CLI` | auto-detect | Explicit `wakatime-cli` executable |
+| `HERMES_WAKATIME_CATEGORY` | `ai coding` | WakaTime activity category |
+| `HERMES_WAKATIME_TIMEOUT` | `30` | CLI timeout in seconds (clamped to 1–120) |
+| `HERMES_WAKATIME_TRACK_OUTSIDE_GIT` | `false` | Also track files outside Git repositories |
+
+WakaTime's own include/exclude and privacy settings remain authoritative.
+
+## Privacy
+
+A heartbeat invokes approximately:
+
+```text
+wakatime-cli \
+  --entity /absolute/path/to/file \
+  --plugin hermes-wakatime/<version> \
+  --category "ai coding" \
+  --time <event timestamp> \
+  --write
+```
+
+Project, branch, language, privacy rules, offline queueing, and API
+authentication are handled by `wakatime-cli` itself.
+
+## Scope
+
+This plugin intentionally does **not** infer file modifications made through
+arbitrary `terminal` commands. Tracking those reliably would require guessing
+side effects and could create false positives. Only successful Hermes file-tool
+writes are counted.
+
+## License
+
+MIT
