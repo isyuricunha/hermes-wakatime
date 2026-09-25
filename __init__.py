@@ -1,8 +1,8 @@
 """WakaTime activity tracking for Hermes Agent.
 
-This plugin observes successful Hermes file mutations and forwards a minimal
-heartbeat to the official wakatime-cli. It never sends tool results, prompts,
-file contents, or conversation data.
+This plugin observes successful Hermes file reads and mutations and forwards a
+minimal heartbeat to the official wakatime-cli. It never sends tool results,
+prompts, file contents, or conversation data.
 """
 
 from __future__ import annotations
@@ -18,12 +18,16 @@ import time
 from pathlib import Path
 from typing import Any
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 _LOG = logging.getLogger("hermes.plugins.wakatime")
 _PLUGIN_ID = f"hermes-wakatime/{__version__}"
-_TRACKED_TOOLS = frozenset({"patch", "write_file"})
-_QUEUE: queue.Queue[tuple[str, float]] = queue.Queue(maxsize=256)
+_TRACKED_TOOLS = frozenset({"read_file", "patch", "write_file"})
+_WRITE_TOOLS = frozenset({"patch", "write_file"})
+_READ_DEDUPE_SECONDS = 120.0
+_QUEUE: queue.Queue[tuple[str, float, bool]] = queue.Queue(maxsize=256)
+_READ_LAST_SENT: dict[str, float] = {}
+_READ_DEDUPE_LOCK = threading.Lock()
 _WORKER_LOCK = threading.Lock()
 _WORKER_STARTED = False
 _WARNED_NO_CLI = False
@@ -122,8 +126,8 @@ def _result_failed(result: Any) -> bool:
     return parsed.get("success") is False
 
 
-def _build_command(cli: str, path: str, event_time: float) -> list[str]:
-    return [
+def _build_command(cli: str, path: str, event_time: float, *, is_write: bool) -> list[str]:
+    command = [
         cli,
         "--entity",
         path,
@@ -133,11 +137,13 @@ def _build_command(cli: str, path: str, event_time: float) -> list[str]:
         _category(),
         "--time",
         f"{event_time:.6f}",
-        "--write",
     ]
+    if is_write:
+        command.append("--write")
+    return command
 
 
-def _send_heartbeat(path: str, event_time: float) -> None:
+def _send_heartbeat(path: str, event_time: float, *, is_write: bool) -> None:
     global _WARNED_NO_CLI
 
     cli = _resolve_cli()
@@ -152,7 +158,7 @@ def _send_heartbeat(path: str, event_time: float) -> None:
 
     try:
         completed = subprocess.run(
-            _build_command(cli, path, event_time),
+            _build_command(cli, path, event_time, is_write=is_write),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -168,9 +174,9 @@ def _send_heartbeat(path: str, event_time: float) -> None:
 
 def _worker() -> None:
     while True:
-        path, event_time = _QUEUE.get()
+        path, event_time, is_write = _QUEUE.get()
         try:
-            _send_heartbeat(path, event_time)
+            _send_heartbeat(path, event_time, is_write=is_write)
         except Exception:
             _LOG.debug("hermes-wakatime: unexpected heartbeat error", exc_info=True)
         finally:
@@ -188,15 +194,31 @@ def _ensure_worker() -> None:
         _WORKER_STARTED = True
 
 
-def _enqueue(path: Path, event_time: float) -> None:
+def _enqueue(path: Path, event_time: float, *, is_write: bool) -> None:
     global _WARNED_QUEUE_FULL
     _ensure_worker()
     try:
-        _QUEUE.put_nowait((str(path), event_time))
+        _QUEUE.put_nowait((str(path), event_time, is_write))
     except queue.Full:
         if not _WARNED_QUEUE_FULL:
             _WARNED_QUEUE_FULL = True
             _LOG.warning("hermes-wakatime: heartbeat queue full; dropping activity until it drains")
+
+
+def _should_send_read(path: Path, event_time: float) -> bool:
+    key = str(path)
+    with _READ_DEDUPE_LOCK:
+        previous = _READ_LAST_SENT.get(key)
+        if previous is not None and event_time - previous < _READ_DEDUPE_SECONDS:
+            return False
+        _READ_LAST_SENT[key] = event_time
+        # Keep the cache bounded during long-lived gateway processes.
+        if len(_READ_LAST_SENT) > 2048:
+            cutoff = event_time - _READ_DEDUPE_SECONDS
+            stale = [item for item, ts in _READ_LAST_SENT.items() if ts < cutoff]
+            for item in stale:
+                _READ_LAST_SENT.pop(item, None)
+        return True
 
 
 def on_post_tool_call(
@@ -207,7 +229,7 @@ def on_post_tool_call(
     status: str | None = None,
     **_: Any,
 ) -> None:
-    """Track successful Hermes file writes as WakaTime ai-coding activity."""
+    """Track successful Hermes file reads/writes as WakaTime ai-coding activity."""
     if tool_name not in _TRACKED_TOOLS:
         return
     if status not in (None, "", "ok"):
@@ -219,7 +241,12 @@ def on_post_tool_call(
     if path is None:
         return
 
-    _enqueue(path, time.time())
+    event_time = time.time()
+    is_write = tool_name in _WRITE_TOOLS
+    if not is_write and not _should_send_read(path, event_time):
+        return
+
+    _enqueue(path, event_time, is_write=is_write)
 
 
 def register(ctx) -> None:

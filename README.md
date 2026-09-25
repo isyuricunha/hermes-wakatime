@@ -2,13 +2,15 @@
 
 WakaTime activity tracking for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-The plugin observes successful `patch` and `write_file` tool calls and sends a
-write heartbeat to the **official `wakatime-cli`** in the background.
+The plugin observes successful `read_file`, `patch`, and `write_file` tool calls and sends
+heartbeats to the **official `wakatime-cli`** in the background.
 
 ## Design
 
 - Uses Hermes' documented `post_tool_call` observer hook.
-- Tracks only successful `patch` and `write_file` calls.
+- Tracks successful `read_file`, `patch`, and `write_file` calls.
+- `read_file` sends a normal heartbeat; `patch`/`write_file` send `--write`.
+- Repeated reads of the same file are deduplicated for 120 seconds.
 - Defaults to WakaTime category `ai coding`.
 - Tracks files inside Git repositories by default.
 - Sends the file path to `wakatime-cli`; it does **not** send file contents,
@@ -71,7 +73,7 @@ wakatime-cli \
   --plugin hermes-wakatime/<version> \
   --category "ai coding" \
   --time <event timestamp> \
-  --write
+  [--write]
 ```
 
 Project, branch, language, privacy rules, offline queueing, and API
@@ -81,8 +83,8 @@ authentication are handled by `wakatime-cli` itself.
 
 This plugin intentionally does **not** infer file modifications made through
 arbitrary `terminal` commands. Tracking those reliably would require guessing
-side effects and could create false positives. Only successful Hermes file-tool
-writes are counted.
+side effects and could create false positives. `read_file` activity is counted with a 120-second per-file dedupe window;
+successful `patch` and `write_file` calls are counted as writes.
 
 ## License
 
