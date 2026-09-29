@@ -40,9 +40,10 @@ class HermesWakaTimeTests(unittest.TestCase):
         self.assertIn("--entity", cmd)
         self.assertIn("/repo/app.py", cmd)
         self.assertIn("--plugin", cmd)
-        self.assertIn("hermes-wakatime/0.2.0", cmd)
+        self.assertIn("hermes-wakatime/0.2.2", cmd)
+        self.assertIn("--sync-ai-disabled", cmd)
         self.assertIn("--category", cmd)
-        self.assertIn("ai coding", cmd)
+        self.assertIn("coding", cmd)
         self.assertIn("--write", cmd)
 
     def test_read_command_has_no_write_flag(self):

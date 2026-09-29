@@ -11,7 +11,8 @@ heartbeats to the **official `wakatime-cli`** in the background.
 - Tracks successful `read_file`, `patch`, and `write_file` calls.
 - `read_file` sends a normal heartbeat; `patch`/`write_file` send `--write`.
 - Repeated reads of the same file are deduplicated for 120 seconds.
-- Defaults to WakaTime category `ai coding`.
+- Defaults to WakaTime category `coding` so Hermes activity appears as normal coding time.
+- Disables WakaTime CLI transcript AI sync for plugin heartbeats so Hermes activity is not mixed with Claude Code, Codex, or other local agent histories.
 - Tracks files inside Git repositories by default.
 - Sends the file path to `wakatime-cli`; it does **not** send file contents,
   prompts, model responses, tool results, or conversation history.
@@ -57,7 +58,7 @@ All options are optional:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `HERMES_WAKATIME_CLI` | auto-detect | Explicit `wakatime-cli` executable |
-| `HERMES_WAKATIME_CATEGORY` | `ai coding` | WakaTime activity category |
+| `HERMES_WAKATIME_CATEGORY` | `coding` | WakaTime activity category |
 | `HERMES_WAKATIME_TIMEOUT` | `30` | CLI timeout in seconds (clamped to 1–120) |
 | `HERMES_WAKATIME_TRACK_OUTSIDE_GIT` | `false` | Also track files outside Git repositories |
 

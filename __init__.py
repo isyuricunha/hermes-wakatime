@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-__version__ = "0.2.0"
+__version__ = "0.2.2"
 
 _LOG = logging.getLogger("hermes.plugins.wakatime")
 _PLUGIN_ID = f"hermes-wakatime/{__version__}"
@@ -42,8 +42,8 @@ def _env_true(name: str, default: bool = False) -> bool:
 
 
 def _category() -> str:
-    value = (os.getenv("HERMES_WAKATIME_CATEGORY") or "ai coding").strip()
-    return value or "ai coding"
+    value = (os.getenv("HERMES_WAKATIME_CATEGORY") or "coding").strip()
+    return value or "coding"
 
 
 def _timeout_seconds() -> int:
@@ -133,6 +133,7 @@ def _build_command(cli: str, path: str, event_time: float, *, is_write: bool) ->
         path,
         "--plugin",
         _PLUGIN_ID,
+        "--sync-ai-disabled",
         "--category",
         _category(),
         "--time",
