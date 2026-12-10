@@ -1,5 +1,5 @@
 name: wakatime
-version: "0.2.2"
+version: "1.0.0"
 description: "WakaTime activity tracking for Hermes Agent edits using the official wakatime-cli."
 author: Yuri
 provides_hooks:

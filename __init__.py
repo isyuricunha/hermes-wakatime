@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-__version__ = "0.2.2"
+__version__ = "1.0.0"
 
 _LOG = logging.getLogger("hermes.plugins.wakatime")
 _PLUGIN_ID = f"wakatime/{__version__}"

@@ -1,6 +1,6 @@
 [project]
 name = "hermes-wakatime"
-version = "0.2.2"
+version = "1.0.0"
 description = "WakaTime activity tracking for Hermes Agent without AI transcript synchronization."
 requires-python = ">=3.14"
 dependencies = []
