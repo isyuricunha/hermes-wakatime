@@ -40,7 +40,7 @@ class HermesWakaTimeTests(unittest.TestCase):
         self.assertIn("--entity", cmd)
         self.assertIn("/repo/app.py", cmd)
         self.assertIn("--plugin", cmd)
-        self.assertIn("hermes-wakatime/0.2.2", cmd)
+        self.assertIn(f"hermes-wakatime/{plugin.__version__}", cmd)
         self.assertIn("--sync-ai-disabled", cmd)
         self.assertIn("--category", cmd)
         self.assertIn("coding", cmd)
