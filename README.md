@@ -38,7 +38,7 @@ export HERMES_WAKATIME_CLI="$HOME/.wakatime/wakatime-cli"
 
 ```bash
 hermes plugins install isyuricunha/hermes-wakatime --enable
-hermes plugins doctor hermes-wakatime --ci
+hermes plugins doctor wakatime --ci
 ```
 
 For local development, validate without installing:
@@ -50,11 +50,15 @@ hermes plugins compat .
 python -m unittest discover -s tests -v
 ```
 
+## Migrating an existing installation
+
+The installed plugin ID is now `wakatime`. Existing installations using `hermes-wakatime` must be migrated explicitly: the native Git updater does not rename non-catalog installations. Back up any plugin-local files, state and configuration first. Stop or disable the old instance using the native plugin manager, migrate its configuration entry and state to the new ID, and install the new name with the instructions above. Do not enable both names at once. Preserve existing state and permissions; do not use a forced reinstall to overwrite a different plugin.
+
 ## Update and removal
 
 ```bash
-hermes plugins update hermes-wakatime
-hermes plugins disable hermes-wakatime
+hermes plugins update wakatime
+hermes plugins disable wakatime
 ```
 
 ## Configuration
@@ -77,7 +81,7 @@ A heartbeat invokes approximately:
 ```text
 wakatime-cli \
   --entity /absolute/path/to/file \
-  --plugin hermes-wakatime/<version> \
+  --plugin wakatime/<version> \
   --category coding \
   --sync-ai-disabled \
   --time <event timestamp> \
