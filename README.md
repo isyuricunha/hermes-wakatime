@@ -36,10 +36,9 @@ export HERMES_WAKATIME_CLI="$HOME/.wakatime/wakatime-cli"
 
 ## Install from Git
 
-Once this repository is published:
-
 ```bash
-hermes plugins install OWNER/hermes-wakatime --enable
+hermes plugins install isyuricunha/hermes-wakatime --enable
+hermes plugins doctor hermes-wakatime --ci
 ```
 
 For local development, validate without installing:
@@ -49,6 +48,13 @@ hermes plugins validate .
 hermes plugins doctor . --ci
 hermes plugins compat .
 python -m unittest discover -s tests -v
+```
+
+## Update and removal
+
+```bash
+hermes plugins update hermes-wakatime
+hermes plugins disable hermes-wakatime
 ```
 
 ## Configuration
@@ -72,7 +78,8 @@ A heartbeat invokes approximately:
 wakatime-cli \
   --entity /absolute/path/to/file \
   --plugin hermes-wakatime/<version> \
-  --category "ai coding" \
+  --category coding \
+  --sync-ai-disabled \
   --time <event timestamp> \
   [--write]
 ```
