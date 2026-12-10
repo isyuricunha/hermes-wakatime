@@ -21,7 +21,7 @@ from typing import Any
 __version__ = "0.2.2"
 
 _LOG = logging.getLogger("hermes.plugins.wakatime")
-_PLUGIN_ID = f"hermes-wakatime/{__version__}"
+_PLUGIN_ID = f"wakatime/{__version__}"
 _TRACKED_TOOLS = frozenset({"read_file", "patch", "write_file"})
 _WRITE_TOOLS = frozenset({"patch", "write_file"})
 _READ_DEDUPE_SECONDS = 120.0
@@ -152,7 +152,7 @@ def _send_heartbeat(path: str, event_time: float, *, is_write: bool) -> None:
         if not _WARNED_NO_CLI:
             _WARNED_NO_CLI = True
             _LOG.warning(
-                "hermes-wakatime: wakatime-cli not found; tracking is inactive. "
+                "wakatime: wakatime-cli not found; tracking is inactive. "
                 "Install the official WakaTime CLI or set HERMES_WAKATIME_CLI."
             )
         return
@@ -168,9 +168,9 @@ def _send_heartbeat(path: str, event_time: float, *, is_write: bool) -> None:
             close_fds=True,
         )
         if completed.returncode != 0:
-            _LOG.debug("hermes-wakatime: wakatime-cli exited with code %s", completed.returncode)
+            _LOG.debug("wakatime: wakatime-cli exited with code %s", completed.returncode)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        _LOG.debug("hermes-wakatime: heartbeat failed: %s", exc)
+        _LOG.debug("wakatime: heartbeat failed: %s", exc)
 
 
 def _worker() -> None:
@@ -179,7 +179,7 @@ def _worker() -> None:
         try:
             _send_heartbeat(path, event_time, is_write=is_write)
         except Exception:
-            _LOG.debug("hermes-wakatime: unexpected heartbeat error", exc_info=True)
+            _LOG.debug("wakatime: unexpected heartbeat error", exc_info=True)
         finally:
             _QUEUE.task_done()
 
@@ -191,7 +191,7 @@ def _ensure_worker() -> None:
     with _WORKER_LOCK:
         if _WORKER_STARTED:
             return
-        threading.Thread(target=_worker, name="hermes-wakatime", daemon=True).start()
+        threading.Thread(target=_worker, name="wakatime", daemon=True).start()
         _WORKER_STARTED = True
 
 
@@ -203,7 +203,7 @@ def _enqueue(path: Path, event_time: float, *, is_write: bool) -> None:
     except queue.Full:
         if not _WARNED_QUEUE_FULL:
             _WARNED_QUEUE_FULL = True
-            _LOG.warning("hermes-wakatime: heartbeat queue full; dropping activity until it drains")
+            _LOG.warning("wakatime: heartbeat queue full; dropping activity until it drains")
 
 
 def _should_send_read(path: Path, event_time: float) -> bool:
