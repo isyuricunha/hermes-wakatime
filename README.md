@@ -1,9 +1,19 @@
-# hermes-wakatime
+# Hermes WakaTime
 
 WakaTime activity tracking for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
 The plugin observes successful `read_file`, `patch`, and `write_file` tool calls and sends
 heartbeats to the **official `wakatime-cli`** in the background.
+
+## Purpose and use cases
+
+Include successful native file operations in WakaTime coding activity while avoiding transcript synchronization. Use the existing official CLI, bounded background delivery, and configured credentials.
+
+Typical use cases:
+
+- Count agent-assisted edits toward project coding activity.
+- Track successful file reads and writes inside a Git repository.
+- Keep WakaTime heartbeat delivery independent of the agent's tool execution.
 
 ## Design
 
