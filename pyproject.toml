@@ -1,0 +1,25 @@
+[project]
+name = "hermes-wakatime"
+version = "0.2.2"
+description = "WakaTime activity tracking for Hermes Agent without AI transcript synchronization."
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.semantic_release]
+allow_zero_version = true
+version_toml = ["pyproject.toml:project.version"]
+version_variables = ["plugin.yaml:version", "__init__.py:__version__"]
+tag_format = "v{version}"
+commit_message = "chore(release): {version} [skip ci]"
+
+[tool.semantic_release.branches.main]
+match = "main"
+prerelease = false
+
+[tool.semantic_release.changelog]
+mode = "update"
+insertion_flag = "<!-- version list -->"
+
+[tool.semantic_release.changelog.default_templates]
+changelog_file = "CHANGELOG.md"
+mask_initial_release = false

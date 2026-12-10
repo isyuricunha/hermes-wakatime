@@ -90,3 +90,9 @@ successful `patch` and `write_file` calls are counted as writes.
 ## License
 
 MIT
+
+## Releases
+
+[![CI](https://github.com/isyuricunha/hermes-wakatime/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/isyuricunha/hermes-wakatime/actions/workflows/test.yml) [![Release](https://img.shields.io/github/v/release/isyuricunha/hermes-wakatime)](https://github.com/isyuricunha/hermes-wakatime/releases)
+
+CI runs offline regression tests against a pinned Hermes runtime. Semantic Release maintains version stamps and the changelog after successful tests on `main`. Releases do not deploy to a running agent.
