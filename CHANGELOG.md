@@ -2,6 +2,12 @@
 
 <!-- version list -->
 
+## v1.1.0 (2026-12-13)
+
+### Features
+
+* add opt-in session activity and project markers ([e4eb77a](https://github.com/isyuricunha/hermes-wakatime/commit/e4eb77ae632fd4d2a1302931285850fcf445cf47))
+
 ## v1.0.0 (2026-12-10)
 
 ### Bug Fixes
