@@ -32,7 +32,7 @@ Typical use cases:
 
 ## Requirements
 
-1. Hermes Agent with native plugin hooks.
+1. Hermes Agent 1.0.0 or a compatible later 1.x release with native plugin hooks.
 2. The official [wakatime-cli](https://github.com/wakatime/wakatime-cli).
 3. WakaTime configured normally through `~/.wakatime.cfg` (or your standard
    `WAKATIME_HOME` setup).
@@ -56,7 +56,6 @@ For local development, validate without installing:
 ```bash
 hermes plugins validate .
 hermes plugins doctor . --ci
-hermes plugins compat .
 python -m unittest discover -s tests -v
 ```
 
