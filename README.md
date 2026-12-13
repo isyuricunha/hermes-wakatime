@@ -84,6 +84,16 @@ All options are optional:
 
 WakaTime's own include/exclude and privacy settings remain authoritative.
 
+## Optional session activity
+
+All three settings default to false under `plugins.entries.wakatime.settings`. Reload the plugin after changing them.
+
+- `keepalive` lets other tool activity emit a non-write heartbeat for the last tracked file in the same session, for up to seven days. A named session or task is required. The existing `HERMES_WAKATIME_KEEPALIVE` environment variable takes precedence.
+- `project_markers` recognizes a `.wakatime-project` file in a parent directory as an additional project boundary.
+- `restore_history` works with keepalives. It uses the Hermes read-only persistence API to recover a recent, existing file from up to 128 active rows of the same session after a reload. Recovery requires a session ID and a matching, successful file tool result. Relative paths, unconfirmed requests and incomplete results are skipped. Failed or cancelled events do not trigger keepalives. Missing history leaves the session unattributed.
+
+Keepalives share the 120-second read interval. They send the file path to the configured CLI, never the tool arguments or chat contents. Enable these options only for profiles where that activity should be counted.
+
 ## Privacy
 
 A heartbeat invokes approximately:

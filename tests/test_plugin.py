@@ -161,6 +161,59 @@ class HermesWakaTimeTests(unittest.TestCase):
         self.assertEqual(kwargs["stdout"], subprocess.DEVNULL)
         self.assertEqual(kwargs["stderr"], subprocess.DEVNULL)
 
+class SessionActivityTests(unittest.TestCase):
+    def setUp(self):
+        plugin._READ_LAST_SENT.clear()
+
+    def test_keepalive_is_scoped_and_deduplicated(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(plugin, "_enqueue") as send:
+            root = Path(td)
+            (root / ".wakatime-project").touch()
+            path = root / "sample.py"
+            path.touch()
+            cb = plugin._observer(keepalive=True, project_markers=True, restore_history=False)
+            with mock.patch.object(plugin.time, "time", side_effect=[1, 2, 150, 151, 152]):
+                cb(tool_name="read_file", session_id="a", args={"path": str(path)}, status="ok")
+                cb(tool_name="terminal", session_id="a")
+                cb(tool_name="terminal", session_id="b")
+                cb(tool_name="terminal")
+                self.assertEqual(send.call_count, 1)
+                cb(tool_name="terminal", session_id="a")
+                self.assertEqual(send.call_count, 2)
+                self.assertEqual(send.call_args.args[0], path.resolve())
+                self.assertFalse(send.call_args.kwargs["is_write"])
+
+    def test_history_opt_in_and_negative_cache(self):
+        with mock.patch.object(plugin, "_recent_file", return_value=None) as history:
+            plain = plugin._observer(keepalive=True, project_markers=False, restore_history=False)
+            plain(tool_name="terminal", session_id="one")
+            history.assert_not_called()
+            restore = plugin._observer(keepalive=True, project_markers=False, restore_history=True)
+            restore(tool_name="terminal", session_id="two")
+            restore(tool_name="terminal", session_id="two")
+            history.assert_called_once()
+            self.assertEqual(history.call_args.args[0], "two")
+
+
+    def test_tasks_and_failed_calls_do_not_read_history(self):
+        with mock.patch.object(plugin, "_recent_file") as history:
+            cb = plugin._observer(keepalive=True, project_markers=True, restore_history=True)
+            cb(tool_name="terminal", task_id="session-name")
+            cb(tool_name="read_file", status="blocked", session_id="x")
+            cb(tool_name="terminal", status="cancelled", session_id="x")
+            cb(tool_name="terminal", result={"error": "denied"}, session_id="x")
+            history.assert_not_called()
+
+    def test_unconfirmed_file_requests_are_ignored(self):
+        from types import SimpleNamespace
+        def row(body, disposition=None):
+            return SimpleNamespace(tool_name="read_file", content=body, effect_disposition=disposition)
+        ok = {"total_lines": 1, "content": "x"}
+        for result in (None, row("truncated"), row({"error": "denied"}), row(ok, "none"), row(ok, "unknown")):
+            self.assertFalse(plugin._confirmed_result(result, "read_file"))
+        self.assertFalse(plugin._confirmed_result(row(ok), "patch"))
+        self.assertTrue(plugin._confirmed_result(row(ok), "read_file"))
+
 
 if __name__ == "__main__":
     unittest.main()

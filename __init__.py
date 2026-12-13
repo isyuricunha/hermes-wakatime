@@ -7,6 +7,8 @@ prompts, file contents, or conversation data.
 
 from __future__ import annotations
 
+from collections import OrderedDict
+
 import json
 import logging
 import os
@@ -81,16 +83,18 @@ def _resolve_cli() -> str | None:
     return None
 
 
-def _inside_git_repo(path: Path) -> bool:
+def _inside_git_repo(path: Path, *, project_markers=False) -> bool:
     """Cheap, side-effect-free repo check that handles .git dirs and worktree files."""
     current = path.parent
     for directory in (current, *current.parents):
-        if (directory / ".git").exists():
+        if (directory / ".git").exists() or (
+            project_markers and (directory / ".wakatime-project").is_file()
+        ):
             return True
     return False
 
 
-def _resolve_file(args: Any) -> Path | None:
+def _resolve_file(args: Any, *, project_markers=False) -> Path | None:
     if not isinstance(args, dict):
         return None
 
@@ -108,7 +112,7 @@ def _resolve_file(args: Any) -> Path | None:
 
     if not path.is_file() or ".git" in path.parts:
         return None
-    if not _env_true("HERMES_WAKATIME_TRACK_OUTSIDE_GIT") and not _inside_git_repo(path):
+    if not _env_true("HERMES_WAKATIME_TRACK_OUTSIDE_GIT") and not _inside_git_repo(path, project_markers=project_markers):
         return None
     return path
 
@@ -250,5 +254,130 @@ def on_post_tool_call(
     _enqueue(path, event_time, is_write=is_write)
 
 
+def _confirmed_result(row, name):
+    """Accept only affirmative, matched Hermes file-tool results."""
+    if row is None or row.tool_name != name or getattr(row, "effect_disposition", None) in ("none", "unknown"):
+        return False
+    data = row.content
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            return False
+    if not isinstance(data, dict) or _result_failed(data):
+        return False
+    if name == "read_file":
+        return isinstance(data.get("total_lines"), int) and "content" in data
+    return data.get("success") is True
+
+
+def _recent_file(session, now, project_markers):
+    """Recover a path from this session only. Never serialize or log a transcript."""
+    try:
+        from persistence.conversation.messages import TranscriptRead
+        from persistence_assembly import open_persistence_reader, profile_scope
+
+        request = TranscriptRead(limit=128, latest=True, include_lineage=False, tool_preview_chars=512)
+        with open_persistence_reader(profile_scope().profile_dir, patience_s=0.25) as store:
+            store.ready()
+            rows = store.messages.read_transcript(session, request)
+        results = {}
+        for row in reversed(rows):
+            if row.role == "tool" and row.tool_call_id:
+                results[row.tool_call_id] = row
+                continue
+            if row.role != "assistant" or not 0 <= now - row.timestamp <= 7 * 86400:
+                continue
+            calls = row.tool_calls
+            if isinstance(calls, str):
+                calls = json.loads(calls)
+            if not isinstance(calls, list):
+                continue
+            for call in reversed(calls):
+                fn = call.get("function") if isinstance(call, dict) else None
+                if not isinstance(fn, dict) or fn.get("name") not in _TRACKED_TOOLS:
+                    continue
+                result = results.pop(call.get("id"), None)
+                if not _confirmed_result(result, fn["name"]):
+                    continue
+                args = fn.get("arguments")
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args)
+                    except ValueError:
+                        continue
+                if not isinstance(args, dict) or not isinstance(args.get("path"), str):
+                    continue
+                if not Path(args["path"]).is_absolute():
+                    continue
+                path = _resolve_file(args, project_markers=project_markers)
+                if path is not None and path.is_file():
+                    return path, row.timestamp
+    except Exception:
+        # History recovery is optional and must never interrupt a tool.
+        _LOG.debug("Session file recovery unavailable")
+    return None
+
+
+def _observer(*, keepalive, project_markers, restore_history):
+    """Bounded per-registration cache. No session ID means no attribution."""
+    entries = OrderedDict()
+    lock = threading.Lock()
+
+    def remember(key, entry):
+        with lock:
+            entries[key] = entry
+            entries.move_to_end(key)
+            while len(entries) > 1024:
+                entries.popitem(last=False)
+
+    def observe(*, tool_name="", args=None, result=None, status=None, **kwargs):
+        if status not in (None, "", "ok") or (not status and _result_failed(result)):
+            return
+        sid, tid = kwargs.get("session_id"), kwargs.get("task_id")
+        sid = sid.strip() if isinstance(sid, str) else ""
+        tid = tid.strip() if isinstance(tid, str) else ""
+        session = ("session", sid) if sid else (("task", tid) if tid else None)
+        now = time.time()
+        if tool_name in _TRACKED_TOOLS:
+            path = _resolve_file(args, project_markers=project_markers)
+            if path is not None:
+                if session and keepalive:
+                    remember(session, (path, now))
+                write = tool_name in _WRITE_TOOLS
+                if write:
+                    with _READ_DEDUPE_LOCK:
+                        _READ_LAST_SENT[str(path)] = now
+                if write or _should_send_read(path, now):
+                    _enqueue(path, now, is_write=write)
+                return
+        if not keepalive or not session:
+            return
+        with lock:
+            entry = entries.get(session)
+        if restore_history and sid and (entry is None or (entry[0] is None and now - entry[1] >= 600)):
+            remember(session, (None, now))
+            restored = _recent_file(sid, now, project_markers)
+            with lock:
+                if restored and entries.get(session) == (None, now):
+                    entries[session] = restored
+                entry = entries.get(session)
+        if not entry or entry[0] is None or not 0 <= now - entry[1] <= 7 * 86400:
+            return
+        path = entry[0]
+        if path.is_file() and _resolve_file({"path": str(path)}, project_markers=project_markers) == path:
+            if _should_send_read(path, now):
+                _enqueue(path, now, is_write=False)
+
+    return observe
+
+
 def register(ctx) -> None:
-    ctx.register_hook("post_tool_call", on_post_tool_call)
+    get = getattr(ctx, "get_config", lambda key, default: default)
+    keepalive = _env_true("HERMES_WAKATIME_KEEPALIVE", default=get("keepalive", False) is True)
+    project_markers = get("project_markers", False) is True
+    callback = on_post_tool_call
+    if keepalive or project_markers:
+        callback = _observer(keepalive=keepalive, project_markers=project_markers,
+                             restore_history=keepalive and get("restore_history", False) is True)
+    ctx.register_hook("post_tool_call", callback)
