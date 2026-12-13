@@ -41,56 +41,47 @@ jobs:
           .hermes-ci/.venv/bin/python -B -m unittest test_release_notes -v
           .hermes-ci/.venv/bin/python -B scripts/release_notes.py "$RUNNER_TEMP/release-notes.md"
   release:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.repository == 'isyuricunha/hermes-wakatime' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [test]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     concurrency:
       group: semantic-release-main
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          python-version: "3.12"
-      - run: python -m pip install python-semantic-release==10.7.0
-      - name: Generate changelog, version and tag
-        id: release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          node-version: '26.15.0'
+          cache: npm
+          cache-dependency-path: release/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: release
+      - name: Verify release toolchain
+        working-directory: release
         run: |
-          set -euo pipefail
+          node --version
+          npm --version
+          npm ls --depth=0
+      - run: npm audit --audit-level=low
+        working-directory: release
+      - name: Check release metadata
+        run: node --test release/manifest.test.mjs
+      - name: Release the tested main commit
+        run: |
           git fetch origin main --tags
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
-            echo "Skipping outdated run; only the tested current main may release."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -z "$(git tag --list 'v[0-9]*')" ]; then
-            tag="$(python scripts/release_notes.py "$RUNNER_TEMP/release-notes.md")"
-            git tag "$tag" HEAD
-            git push origin "refs/tags/$tag"
+          if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
+            node release/release.mjs
           else
-            semantic-release version --changelog --skip-build --no-push --no-vcs-release
+            echo "A newer commit is on main. Skipping this release."
           fi
-          tag="$(python scripts/release_notes.py "$RUNNER_TEMP/release-notes.md")"
-          git show-ref --verify --quiet "refs/tags/$tag"
-          git merge-base --is-ancestor "$tag" HEAD
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
-            test "$(git rev-parse "$tag^{}")" = "$(git rev-parse HEAD)"
-            git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - name: Publish changelog as GitHub release notes
-        if: steps.release.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify published release consistency
+        run: node --input-type=module -e "import { verifyPublished } from './release/manifest.mjs'; verifyPublished()"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          set -euo pipefail
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
-          fi
